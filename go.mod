@@ -1,4 +1,4 @@
-module github.com/compliance-framework/plugin-template
+module github.com/compliance-framework/plugin-gcp-storage
 
 go 1.26.1
 

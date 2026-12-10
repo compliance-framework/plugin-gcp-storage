@@ -1,8 +1,9 @@
-# Compliance Framework Plugin Template
+# GCP Cloud Storage CCF Plugin
 
-This is a template for building a compliance framework plugin.
+This plugin collects read-only Google Cloud Storage bucket configuration, evaluates CCF Rego
+policy bundles against it, and sends the resulting evidence back through the CCF agent.
 
-Inspect main.go for a detailed description of how to build the plugin.
+Work in progress: tracked in BCH-1434. The collector logic still comes from plugin-template.
 
 ## Prerequisites
 
@@ -18,13 +19,9 @@ goreleaser release --snapshot --clean
 
 ## Releasing
 
-For a repo created from this template:
-
 * Releases come from release-please PRs: merging one tags `vX.Y.Z` and publishes the plugin.
 * Release candidates (`vX.Y.Z-rcN`) come from the `cut-prerelease` workflow.
 * If the repo already has releases, set `.release-please-manifest.json` to its current version first.
-
-The release workflows are skipped in this template repo itself.
 
 ## Usage
 

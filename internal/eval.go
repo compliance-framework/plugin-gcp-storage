@@ -45,7 +45,7 @@ func (pe *PolicyEvaluator) Eval(ctx context.Context, input map[string]interface{
 		processor := policyManager.NewPolicyProcessor(
 			pe.logger,
 			MergeMaps(labels, map[string]string{
-				"provider":         "my_plugin",
+				"provider":         "gcp",
 				"additional_label": "value",
 			}),
 			[]*proto.Subject{},
