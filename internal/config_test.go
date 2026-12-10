@@ -5,10 +5,21 @@ import (
 	"testing"
 )
 
+// The project to scan is resolved in this order:
+//  1. project_ids (comma separated list)
+//  2. project_id (single project)
+//  3. the GOOGLE_CLOUD_PROJECT environment variable
+// The ResolveProjectIDs tests below cover each step of that order.
+
+// TestResolveProjectIDsPrefersProjectIDsList checks that project_ids wins over
+// both project_id and the environment, and that the list is cleaned up:
+// whitespace is trimmed, empty entries are dropped and duplicates are removed
+// while keeping the original order.
 func TestResolveProjectIDsPrefersProjectIDsList(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "env-project")
 
 	got := ResolveProjectIDs(map[string]string{
+		// Padded, duplicated and with empty entries on purpose.
 		"project_ids": " project-a, project-b ,project-a,, ",
 		"project_id":  "single-project",
 	})
@@ -18,6 +29,9 @@ func TestResolveProjectIDsPrefersProjectIDsList(t *testing.T) {
 	}
 }
 
+// TestResolveProjectIDsFallsBackToProjectID checks that a project_ids value
+// containing only whitespace is treated as unset, so project_id is used
+// (trimmed) and the environment variable is still ignored.
 func TestResolveProjectIDsFallsBackToProjectID(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "env-project")
 
@@ -27,6 +41,8 @@ func TestResolveProjectIDsFallsBackToProjectID(t *testing.T) {
 	}
 }
 
+// TestResolveProjectIDsFallsBackToEnvironment checks that with neither config
+// key set, the project comes from GOOGLE_CLOUD_PROJECT.
 func TestResolveProjectIDsFallsBackToEnvironment(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "env-project")
 
@@ -36,7 +52,10 @@ func TestResolveProjectIDsFallsBackToEnvironment(t *testing.T) {
 	}
 }
 
+// TestParseConfigRequiresAProject checks that ParseConfig errors when no
+// project can be resolved from any of the three sources.
 func TestParseConfigRequiresAProject(t *testing.T) {
+	// Blank the env fallback so the developer's own setting can't leak in.
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "")
 
 	if _, err := ParseConfig(map[string]string{}); err == nil {
@@ -44,6 +63,8 @@ func TestParseConfigRequiresAProject(t *testing.T) {
 	}
 }
 
+// TestParseConfigReadsPolicyLabels checks that policy_labels, given as a JSON
+// object string, is decoded into the map of extra labels added to evidence.
 func TestParseConfigReadsPolicyLabels(t *testing.T) {
 	config, err := ParseConfig(map[string]string{
 		"project_id":    "project-a",
@@ -57,6 +78,8 @@ func TestParseConfigReadsPolicyLabels(t *testing.T) {
 	}
 }
 
+// TestParseConfigRejectsInvalidPolicyLabels checks that policy_labels which
+// isn't valid JSON is reported as a config error rather than ignored.
 func TestParseConfigRejectsInvalidPolicyLabels(t *testing.T) {
 	_, err := ParseConfig(map[string]string{
 		"project_id":    "project-a",

@@ -12,6 +12,10 @@ import (
 	"github.com/hashicorp/go-hclog"
 )
 
+// fakeBucketAPI is an in-memory stand-in for the Cloud Storage API so the
+// collector can be tested without GCP credentials. Buckets and IAM bindings
+// are returned from the maps; an entry in listErrors or iamErrors makes the
+// matching project or bucket fail instead, to simulate permission errors.
 type fakeBucketAPI struct {
 	bucketsByProject map[string][]*storage.BucketAttrs
 	listErrors       map[string]error
@@ -33,8 +37,15 @@ func (f *fakeBucketAPI) BucketIAMBindings(_ context.Context, bucketName string) 
 	return f.bindingsByBucket[bucketName], nil
 }
 
+// TestBucketDatasetFromAttrsForHardenedBucket checks the mapping from the GCS
+// SDK's BucketAttrs to the policy input for a bucket with every control turned
+// on. It covers the identity fields (resource name, lower-cased location,
+// project number, RFC3339 creation date) and every flag in the flat "current"
+// summary that policies read, including durations converted to whole days.
 func TestBucketDatasetFromAttrsForHardenedBucket(t *testing.T) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	// A bucket with every control enabled. The upper-case location is what the
+	// GCS API returns.
 	attrs := &storage.BucketAttrs{
 		Name:                     "evidence-archive",
 		Location:                 "EUROPE-WEST2",
@@ -51,10 +62,12 @@ func TestBucketDatasetFromAttrsForHardenedBucket(t *testing.T) {
 		SoftDeletePolicy:         &storage.SoftDeletePolicy{RetentionDuration: 7 * 24 * time.Hour},
 		Logging:                  &storage.BucketLogging{LogBucket: "access-logs", LogObjectPrefix: "evidence-archive"},
 	}
+	// A non-public binding: the bucket should not be reported as public.
 	bindings := []IAMBinding{{Role: "roles/storage.objectViewer", Members: []string{"group:auditors@example.com"}}}
 
 	dataset := BucketDatasetFromAttrs("project-a", attrs, bindings)
 
+	// Identity fields in input.bucket.
 	if dataset.Bucket.ResourceName != "//storage.googleapis.com/evidence-archive" {
 		t.Errorf("ResourceName = %q", dataset.Bucket.ResourceName)
 	}
@@ -71,6 +84,8 @@ func TestBucketDatasetFromAttrsForHardenedBucket(t *testing.T) {
 		t.Errorf("PublicAccessPrevention = %q, want enforced", dataset.Context.PublicAccessPrevention)
 	}
 
+	// The flat summary policies read from input.bucket_context.current.
+	// Retention and soft delete are reported in days (90 and 7 here).
 	current := dataset.Context.Current
 	want := BucketCurrent{
 		BucketName:                      "evidence-archive",
@@ -95,6 +110,10 @@ func TestBucketDatasetFromAttrsForHardenedBucket(t *testing.T) {
 	}
 }
 
+// TestBucketDatasetFromAttrsForDefaultBucket checks the opposite case: a
+// bucket created with GCP defaults (no optional settings, no IAM bindings)
+// must report every control as off, so policies flag it rather than passing it
+// because a nil setting was misread as enabled.
 func TestBucketDatasetFromAttrsForDefaultBucket(t *testing.T) {
 	attrs := &storage.BucketAttrs{
 		Name:                   "scratch",
@@ -115,10 +134,17 @@ func TestBucketDatasetFromAttrsForDefaultBucket(t *testing.T) {
 	}
 }
 
+// TestBucketDatasetFromAttrsDetectsPublicMembers checks public access
+// detection from IAM. A bucket is public when allUsers (anyone) or
+// allAuthenticatedUsers (any Google account) is bound to any role. The public
+// members and the roles they hold are listed sorted, and every binding,
+// public or not, is kept in the input.
 func TestBucketDatasetFromAttrsDetectsPublicMembers(t *testing.T) {
 	bindings := []IAMBinding{
+		// Public members mixed with private ones in the same binding.
 		{Role: "roles/storage.objectViewer", Members: []string{"allUsers", "user:a@example.com"}},
 		{Role: "roles/storage.legacyBucketReader", Members: []string{"allAuthenticatedUsers"}},
+		// A private-only binding: its role must not appear in PublicRoles.
 		{Role: "roles/storage.admin", Members: []string{"group:admins@example.com"}},
 	}
 
@@ -138,16 +164,21 @@ func TestBucketDatasetFromAttrsDetectsPublicMembers(t *testing.T) {
 	}
 }
 
+// TestCollectBucketDatasetsContinuesPastErrors checks that one failure doesn't
+// stop the whole collection. A project that can't be listed and a bucket whose
+// IAM policy can't be read are both skipped, the remaining buckets are still
+// collected, and the returned error names each failure so it shows in the
+// agent logs.
 func TestCollectBucketDatasetsContinuesPastErrors(t *testing.T) {
 	api := &fakeBucketAPI{
 		bucketsByProject: map[string][]*storage.BucketAttrs{
 			"project-a": {
-				{Name: "good-bucket", Location: "US"},
-				{Name: "locked-down-bucket", Location: "US"},
-				nil,
-				{Name: ""},
+				{Name: "good-bucket", Location: "US"},        // collected
+				{Name: "locked-down-bucket", Location: "US"}, // IAM read fails: skipped
+				nil,        // malformed API result: skipped
+				{Name: ""}, // unnamed bucket: skipped
 			},
-			"project-c": {{Name: "other-bucket", Location: "EU"}},
+			"project-c": {{Name: "other-bucket", Location: "EU"}}, // collected after project-b fails
 		},
 		listErrors: map[string]error{"project-b": errors.New("permission denied")},
 		iamErrors:  map[string]error{"locked-down-bucket": errors.New("forbidden")},
@@ -155,6 +186,7 @@ func TestCollectBucketDatasetsContinuesPastErrors(t *testing.T) {
 
 	datasets, err := CollectBucketDatasets(context.Background(), hclog.NewNullLogger(), api, []string{"project-a", "project-b", "project-c"})
 
+	// Only the two readable buckets come back, in project order.
 	names := make([]string, 0, len(datasets))
 	for _, dataset := range datasets {
 		names = append(names, dataset.Bucket.ProjectID+"/"+dataset.Bucket.Name)
@@ -163,6 +195,7 @@ func TestCollectBucketDatasetsContinuesPastErrors(t *testing.T) {
 		t.Errorf("collected %v, want the two readable buckets", names)
 	}
 
+	// Both failures are reported together in the joined error.
 	if err == nil {
 		t.Fatal("CollectBucketDatasets() error = nil, want the list and IAM errors")
 	}
@@ -173,6 +206,10 @@ func TestCollectBucketDatasetsContinuesPastErrors(t *testing.T) {
 	}
 }
 
+// TestBuildBucketPolicyInputIncludesBucketAndContext checks the shape of the
+// input document Rego policies receive. It must have input.bucket (identity)
+// and input.bucket_context.current (the flat summary), using the snake_case
+// JSON keys the policies are written against, e.g. current.is_public.
 func TestBuildBucketPolicyInputIncludesBucketAndContext(t *testing.T) {
 	dataset := BucketDatasetFromAttrs("project-a", &storage.BucketAttrs{Name: "example", Location: "US"}, nil)
 

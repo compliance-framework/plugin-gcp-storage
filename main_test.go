@@ -12,6 +12,10 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
+// TestConfigureStoresPolicyData checks that Configure keeps the policy_data
+// sent by the agent so it can be passed to the Rego policies at Eval time, and
+// that a later Configure without policy_data clears it rather than leaving the
+// previous run's values behind.
 func TestConfigureStoresPolicyData(t *testing.T) {
 	policyData, err := structpb.NewStruct(map[string]interface{}{
 		"approved_values": []interface{}{"data_value"},
@@ -21,8 +25,11 @@ func TestConfigureStoresPolicyData(t *testing.T) {
 	}
 
 	plugin := &CompliancePlugin{logger: hclog.NewNullLogger()}
+	// A project is required, otherwise Configure fails before it reaches the
+	// policy data.
 	config := map[string]string{"project_id": "project-a"}
 
+	// First Configure: the policy data should be stored as a plain Go map.
 	if _, err := plugin.Configure(&proto.ConfigureRequest{Config: config, PolicyData: policyData}); err != nil {
 		t.Fatalf("configure: %v", err)
 	}
@@ -31,6 +38,7 @@ func TestConfigureStoresPolicyData(t *testing.T) {
 		t.Fatalf("unexpected policy data: %#v", plugin.policyData)
 	}
 
+	// Second Configure with no policy data: the stored data must be reset.
 	if _, err := plugin.Configure(&proto.ConfigureRequest{Config: config}); err != nil {
 		t.Fatalf("reconfigure: %v", err)
 	}
@@ -39,7 +47,12 @@ func TestConfigureStoresPolicyData(t *testing.T) {
 	}
 }
 
+// TestConfigureFailsWithoutAProject checks that Configure returns an error when
+// no GCP project is set in the config or in GOOGLE_CLOUD_PROJECT, so a
+// misconfigured agent fails at startup instead of silently collecting nothing.
 func TestConfigureFailsWithoutAProject(t *testing.T) {
+	// Blank the env fallback so a project set on the developer's machine
+	// can't make this test pass by accident.
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "")
 
 	plugin := &CompliancePlugin{logger: hclog.NewNullLogger()}
@@ -48,17 +61,24 @@ func TestConfigureFailsWithoutAProject(t *testing.T) {
 	}
 }
 
+// TestSupportedPolicyBehaviors checks that "bucket" is the only policy
+// behavior the plugin advertises, since buckets are the only resource it
+// collects today.
 func TestSupportedPolicyBehaviors(t *testing.T) {
 	if got := supportedPolicyBehaviors(); !slices.Equal(got, []string{"bucket"}) {
 		t.Fatalf("supportedPolicyBehaviors() = %v, want [bucket]", got)
 	}
 }
 
+// TestDefaultPolicyBehaviorMatchesGCSBundles checks the default mapping from
+// policy path to behavior. Matching is by substring, so both the published OCI
+// bundle and a local checkout of plugin-gcp-storage-policies should be run
+// against buckets, while a bundle for another plugin (here S3) must not be.
 func TestDefaultPolicyBehaviorMatchesGCSBundles(t *testing.T) {
 	request := (&proto.EvalRequest{PolicyPaths: []string{
-		"ghcr.io/compliance-framework/plugin-gcp-storage-policies:v0.1.0",
-		"/home/me/plugin-gcp-storage-policies/dist/bundle.tar.gz",
-		"ghcr.io/compliance-framework/plugin-aws-s3-policies:v0.1.4",
+		"ghcr.io/compliance-framework/plugin-gcp-storage-policies:v0.1.0", // published bundle
+		"/home/me/plugin-gcp-storage-policies/dist/bundle.tar.gz",         // local build
+		"ghcr.io/compliance-framework/plugin-aws-s3-policies:v0.1.4",      // another plugin's bundle
 	}}).WithDefaultPolicyBehavior(map[string][]string{defaultPolicyBundle: {"bucket"}})
 
 	got := buildPolicyPathsByBehavior(request)["bucket"]
@@ -71,6 +91,9 @@ func TestDefaultPolicyBehaviorMatchesGCSBundles(t *testing.T) {
 	}
 }
 
+// TestBuildRequiredDatasetsForBucketPolicies checks that having any "bucket"
+// policy path marks the "buckets" dataset as required, which is what makes
+// Eval go and list buckets.
 func TestBuildRequiredDatasetsForBucketPolicies(t *testing.T) {
 	required := buildRequiredDatasets(map[string][]string{
 		"bucket": {"/tmp/bundle.tar.gz"},
@@ -80,16 +103,21 @@ func TestBuildRequiredDatasetsForBucketPolicies(t *testing.T) {
 	}
 }
 
+// TestEvalSkipsCollectionWhenNoBucketPoliciesMatch checks that when none of
+// the requested policy paths apply to buckets, Eval returns SUCCESS without
+// creating a Cloud Storage client, so no GCP API calls are made for nothing.
 func TestEvalSkipsCollectionWhenNoBucketPoliciesMatch(t *testing.T) {
 	plugin := &CompliancePlugin{
 		logger: hclog.NewNullLogger(),
 		config: &internal.PluginConfig{ProjectIDs: []string{"project-a"}},
+		// Fails the test if Eval ever tries to build a client.
 		newBucketAPI: func(context.Context) (internal.BucketAPI, func() error, error) {
 			t.Fatal("Cloud Storage client created although no bucket policy was requested")
 			return nil, nil, nil
 		},
 	}
 
+	// The path doesn't contain "gcp-storage-policies", so no behavior matches.
 	resp, err := plugin.Eval(&proto.EvalRequest{PolicyPaths: []string{"/policies/unrelated-bundle.tar.gz"}}, nil)
 	if err != nil {
 		t.Fatalf("Eval() error = %v", err)
@@ -99,6 +127,8 @@ func TestEvalSkipsCollectionWhenNoBucketPoliciesMatch(t *testing.T) {
 	}
 }
 
+// TestEvalFailsWhenNotConfigured checks that calling Eval before Configure
+// returns FAILURE with an error rather than panicking on the nil config.
 func TestEvalFailsWhenNotConfigured(t *testing.T) {
 	plugin := &CompliancePlugin{logger: hclog.NewNullLogger()}
 
@@ -108,17 +138,23 @@ func TestEvalFailsWhenNotConfigured(t *testing.T) {
 	}
 }
 
+// TestSubjectTemplateLabelsAreDeclared checks that every label a subject
+// template relies on is declared in its label schema: both the identity labels
+// used to key the subject and the labels used in the title template. An
+// undeclared label would leave subjects unmatched or titles unrendered.
 func TestSubjectTemplateLabelsAreDeclared(t *testing.T) {
 	for _, template := range buildSubjectTemplates() {
 		declared := make(map[string]bool)
 		for _, schema := range template.GetLabelSchema() {
 			declared[schema.GetKey()] = true
 		}
+		// Labels that make up the subject's identity.
 		for _, key := range template.GetIdentityLabelKeys() {
 			if !declared[key] {
 				t.Errorf("template %s: identity label %q is not in the label schema", template.GetName(), key)
 			}
 		}
+		// Labels referenced by the title template ({{ .bucket_name }} etc.).
 		for _, key := range []string{"bucket_name", "project_id", "location"} {
 			if !declared[key] {
 				t.Errorf("template %s: templated label %q is not in the label schema", template.GetName(), key)
@@ -127,6 +163,9 @@ func TestSubjectTemplateLabelsAreDeclared(t *testing.T) {
 	}
 }
 
+// TestNewEvalContextHasDefaultTimeout checks that the context used for an
+// Eval run has a deadline no further away than defaultEvalTimeout, so a hung
+// GCP call can't block the agent forever.
 func TestNewEvalContextHasDefaultTimeout(t *testing.T) {
 	ctx, cancel := newEvalContext()
 	defer cancel()
