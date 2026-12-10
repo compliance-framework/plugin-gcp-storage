@@ -3,92 +3,121 @@
 This plugin collects read-only Google Cloud Storage bucket configuration, evaluates CCF Rego
 policy bundles against it, and sends the resulting evidence back through the CCF agent.
 
-Work in progress: tracked in BCH-1434. The collector logic still comes from plugin-template.
+Tracked in BCH-1434.
 
-## Prerequisites
+## Supported resource families
 
-* GoReleaser https://goreleaser.com/install/
+The collector can evaluate policies for:
 
-## Building
+- Cloud Storage buckets
 
-Once you are ready to serve the plugin, you need to build the binaries which can be used by the agent.
+## How it fits in CCF
 
-```shell
-goreleaser release --snapshot --clean
-```
+The CCF agent starts this binary through HashiCorp go-plugin, passes configuration and policy
+paths over gRPC, and receives generated evidence through the runner callback. This repository
+does not call the CCF API directly.
 
-## Releasing
+During plugin initialisation, the `gcp-storage-bucket` subject template and any risk templates
+declared by the configured policy bundles are registered through the agent API helper.
 
-* Releases come from release-please PRs: merging one tags `vX.Y.Z` and publishes the plugin.
-* Release candidates (`vX.Y.Z-rcN`) come from the `cut-prerelease` workflow.
-* If the repo already has releases, set `.release-please-manifest.json` to its current version first.
+## Default policy bundle mapping
 
-## Usage
+| Repository                  | Behavior | Primary input                       |
+| --------------------------- | -------- | ----------------------------------- |
+| plugin-gcp-storage-policies | bucket   | input.bucket + input.bucket_context |
 
-You can use this plugin by passing it to the compliance agent or by specifying it in the agent config
+Any policy path containing `gcp-storage-policies` is run against every bucket. Set
+`policy_behavior` in the agent config to map other bundles to the `bucket` behavior.
 
-```shell
-agent --plugin=[PATH_TO_YOUR_BINARY]
-```
+## Configuration
+
+| Key             | Description                                                               |
+| --------------- | ------------------------------------------------------------------------- |
+| `project_ids`   | Comma-separated GCP project IDs whose buckets are collected.              |
+| `project_id`    | A single project ID, used when `project_ids` is not set.                  |
+| `policy_labels` | JSON object of extra labels added to every piece of evidence (optional). |
+
+When neither key is set, the plugin falls back to the `GOOGLE_CLOUD_PROJECT` environment variable.
+Configure fails if no project can be found.
+
+Credentials come from [Application Default Credentials][adc]: a service account key in
+`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, or `gcloud auth application-default login`
+for local runs.
+
+Any agent-supplied `policy_data` is passed through to Rego as `data.*`.
 
 ```yaml
-# AGENT CONFIG
-
-verbosity: 2
-
-api:
-  url: http://localhost:8080
-
 plugins:
-  # Plugin execution identifier
-  myplugin:
-    # Config mapping passed through to Configure lifecycle event
-    config:
-      anykey: "anyval"
-      policy_labels: "{\"my_key\":\"my_value\"}"
-    # Compatible protocol version: Defaults to 1, can also be determined a plugin image manifest annotation of "org.ccf.plugin.protocol.version=2"
+  gcp_storage:
+    source: ghcr.io/compliance-framework/plugin-gcp-storage:latest
     protocol_version: 2
-    # Source to plugin executable location. Can be an OCI image or local executable
-    source: /path/to/dist/plugin
-    # List to all policies to pass to plugin, all may be processed or filtered later via policy_behavior
+    config:
+      project_ids: "my-prod-project,my-shared-project"
+      policy_labels: '{"team":"platform"}'
     policies:
-       - /path/to/policy/bundle.tar.gz
-    # Policy behaviour can be defined to later filter policies to specific bundles per execution
-    # This is useful if your plugin proccesses more than 1 type of component
-    policy_behavior:
-      string-to-match-to-policy:
-        - "associated-behavior-1"
-    # Policy data is passed to the plugin for evaluation, can be used to customize evaluation parameters
-    policy_data:
-      policy_data_key: "policy_data_value"
-        
-
+      - ghcr.io/compliance-framework/plugin-gcp-storage-policies:latest
 ```
 
-You can also use `make run` to build this plugin and execute against the agent, if the agent is located in the parent directory. See Makefile:run
+## Required permissions
 
-## Policy data
+The plugin only reads configuration. Grant its identity these permissions on each project, for
+example through a custom role:
 
-`policy_data` in the plugin's block of the agent configuration reaches the plugin in
-`Configure` (`ConfigureRequest.policy_data`). The template keeps it as a map on the
-plugin (cleared when a later `Configure` doesn't set it) and passes it to every
-`policyManager.NewPolicyProcessor` call, so policies can read each key as `data.<key>`.
-For example, to check the template's `data_key` against an allow-list:
+- `storage.buckets.list`
+- `storage.buckets.get`
+- `storage.buckets.getIamPolicy`
 
-```yaml
-plugins:
-  myplugin:
-    # ...plugin settings as above...
-    policy_data:
-      approved_values:
-        - data_value
-```
+It never reads object data.
+
+## Data collected
+
+For each bucket in the configured projects, the plugin collects and normalises:
+
+- bucket name, project ID and number, full resource name, location, location type, storage class
+  and creation date
+- bucket labels
+- public access prevention (`enforced` or `inherited`)
+- uniform bucket-level access
+- IAM policy bindings, including conditional bindings, with any `allUsers` or
+  `allAuthenticatedUsers` members and the roles they hold
+- default customer-managed encryption key (CMEK)
+- object versioning
+- retention policy, including whether it is locked
+- soft delete retention
+- usage and storage logging
+- static website configuration
+
+The policy input contains the bucket resource under `input.bucket` and the evaluated context under
+`input.bucket_context`. `input.bucket_context.current` is a flat summary, so most policies need
+only one field, for example:
 
 ```rego
-violation contains {"id": "unapproved_value"} if {
-	not input.data_key in data.approved_values
+violation contains {"id": "bucket_is_public"} if {
+	input.bucket_context.current.is_public
 }
 ```
 
-Keep this wiring when you adapt the template: without it, `policy_data` set in the agent
-configuration is silently ignored.
+If listing a project's buckets or reading a bucket's IAM policy fails, the error is logged and
+returned, the run is marked as failed, and the other buckets are still evaluated.
+
+## Development
+
+```shell
+go test ./...   # or: make test
+make build      # writes dist/plugin
+```
+
+To run the plugin against a local agent checked out next to this repo, see `make run`.
+
+## Releasing
+
+- Releases come from release-please PRs: merging one tags `vX.Y.Z` and publishes the plugin.
+- Release candidates (`vX.Y.Z-rcN`) come from the `cut-prerelease` workflow.
+
+## Related repositories
+
+- [plugin-gcp-storage-policies](https://github.com/compliance-framework/plugin-gcp-storage-policies)
+  (not created yet)
+- [plugin-aws-s3](https://github.com/compliance-framework/plugin-aws-s3), the AWS equivalent
+
+[adc]: https://cloud.google.com/docs/authentication/application-default-credentials
