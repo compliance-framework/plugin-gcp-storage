@@ -18,6 +18,8 @@ type IAMBinding struct {
 // BucketAPI is the subset of the Cloud Storage API the collector needs.
 // It exists so collection can be tested without real GCP credentials.
 type BucketAPI interface {
+	// ListBuckets returns the project's buckets. If listing fails part way
+	// through, it returns the buckets read so far along with the error.
 	ListBuckets(ctx context.Context, projectID string) ([]*storage.BucketAttrs, error)
 	BucketIAMBindings(ctx context.Context, bucketName string) ([]IAMBinding, error)
 }
@@ -45,7 +47,7 @@ func (g *gcsBucketAPI) ListBuckets(ctx context.Context, projectID string) ([]*st
 			return buckets, nil
 		}
 		if err != nil {
-			return nil, err
+			return buckets, err
 		}
 		buckets = append(buckets, attrs)
 	}

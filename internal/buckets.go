@@ -112,7 +112,8 @@ type BucketWebsite struct {
 
 // CollectBucketDatasets lists every bucket in each project and reads its IAM
 // policy. A failure for one project or bucket is logged and returned joined
-// with the others; the remaining buckets are still collected.
+// with the others; the remaining buckets are still collected, including any
+// listed before a project's listing failed.
 func CollectBucketDatasets(ctx context.Context, logger hclog.Logger, api BucketAPI, projectIDs []string) ([]BucketDataset, error) {
 	datasets := make([]BucketDataset, 0)
 	var accumulatedErrors error
@@ -122,7 +123,6 @@ func CollectBucketDatasets(ctx context.Context, logger hclog.Logger, api BucketA
 		if err != nil {
 			logger.Error("unable to list buckets", "project_id", projectID, "error", err)
 			accumulatedErrors = errors.Join(accumulatedErrors, fmt.Errorf("list buckets in project %s: %w", projectID, err))
-			continue
 		}
 
 		for _, attrs := range buckets {

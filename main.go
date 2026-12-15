@@ -118,7 +118,7 @@ func (l *CompliancePlugin) Eval(request *proto.EvalRequest, apiHelper runner.Api
 
 	if bucketPolicyPaths := policyPathsByBehavior["bucket"]; len(bucketPolicyPaths) > 0 {
 		result := internal.EvaluateBucketPolicies(deps, bucketPolicyPaths, buckets, l.config.PolicyLabels)
-		if fatal := applyResourceEvaluationErrors(result, &evalStatus, &accumulatedErrors, true); fatal != nil {
+		if fatal := applyResourceEvaluationErrors(result, &evalStatus, &accumulatedErrors); fatal != nil {
 			return &proto.EvalResponse{Status: proto.ExecutionStatus_FAILURE}, fatal
 		}
 	}
@@ -153,11 +153,11 @@ func originActors() []*proto.OriginActor {
 	}
 }
 
-func applyResourceEvaluationErrors(result internal.ResourceEvaluationErrors, evalStatus *proto.ExecutionStatus, accumulatedErrors *error, failOnInputBuild bool) error {
+// applyResourceEvaluationErrors marks the run as failed if any resource could
+// not be fully evaluated, and returns the error that should stop the run, if any.
+func applyResourceEvaluationErrors(result internal.ResourceEvaluationErrors, evalStatus *proto.ExecutionStatus, accumulatedErrors *error) error {
 	if result.NonFatal != nil {
 		*accumulatedErrors = errors.Join(*accumulatedErrors, result.NonFatal)
-	}
-	if failOnInputBuild && result.InputBuildFailure {
 		*evalStatus = proto.ExecutionStatus_FAILURE
 	}
 	return result.Fatal

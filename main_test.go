@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"cloud.google.com/go/storage"
 	"github.com/compliance-framework/agent/runner/proto"
 	"github.com/compliance-framework/plugin-gcp-storage/internal"
 	"github.com/hashicorp/go-hclog"
@@ -124,6 +127,46 @@ func TestEvalSkipsCollectionWhenNoBucketPoliciesMatch(t *testing.T) {
 	}
 	if resp.GetStatus() != proto.ExecutionStatus_SUCCESS {
 		t.Fatalf("Eval() status = %v, want SUCCESS", resp.GetStatus())
+	}
+}
+
+// stubBucketAPI returns one private bucket for every project.
+type stubBucketAPI struct{}
+
+func (stubBucketAPI) ListBuckets(context.Context, string) ([]*storage.BucketAttrs, error) {
+	return []*storage.BucketAttrs{{Name: "example", Location: "US"}}, nil
+}
+
+func (stubBucketAPI) BucketIAMBindings(context.Context, string) ([]internal.IAMBinding, error) {
+	return nil, nil
+}
+
+// TestEvalReportsFailureWhenPolicyEvaluationFails checks that a bundle that
+// can't be evaluated (here, invalid Rego) gives a FAILURE status to match the
+// returned error, even though the buckets were collected successfully.
+func TestEvalReportsFailureWhenPolicyEvaluationFails(t *testing.T) {
+	bundle := filepath.Join(t.TempDir(), "gcp-storage-policies")
+	if err := os.Mkdir(bundle, 0o750); err != nil {
+		t.Fatalf("create bundle: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bundle, "broken.rego"), []byte("not valid rego {"), 0o600); err != nil {
+		t.Fatalf("write policy: %v", err)
+	}
+
+	plugin := &CompliancePlugin{
+		logger: hclog.NewNullLogger(),
+		config: &internal.PluginConfig{ProjectIDs: []string{"project-a"}},
+		newBucketAPI: func(context.Context) (internal.BucketAPI, func() error, error) {
+			return stubBucketAPI{}, nil, nil
+		},
+	}
+
+	resp, err := plugin.Eval(&proto.EvalRequest{PolicyPaths: []string{bundle}}, nil)
+	if err == nil {
+		t.Fatal("Eval() error = nil, want the policy evaluation error")
+	}
+	if resp.GetStatus() != proto.ExecutionStatus_FAILURE {
+		t.Fatalf("Eval() status = %v, want FAILURE", resp.GetStatus())
 	}
 }
 

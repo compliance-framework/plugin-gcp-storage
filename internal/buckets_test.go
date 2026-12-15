@@ -15,7 +15,8 @@ import (
 // fakeBucketAPI is an in-memory stand-in for the Cloud Storage API so the
 // collector can be tested without GCP credentials. Buckets and IAM bindings
 // are returned from the maps; an entry in listErrors or iamErrors makes the
-// matching project or bucket fail instead, to simulate permission errors.
+// matching project or bucket fail, to simulate permission errors. A project
+// with both buckets and a list error simulates a listing that fails part way.
 type fakeBucketAPI struct {
 	bucketsByProject map[string][]*storage.BucketAttrs
 	listErrors       map[string]error
@@ -25,7 +26,7 @@ type fakeBucketAPI struct {
 
 func (f *fakeBucketAPI) ListBuckets(_ context.Context, projectID string) ([]*storage.BucketAttrs, error) {
 	if err := f.listErrors[projectID]; err != nil {
-		return nil, err
+		return f.bucketsByProject[projectID], err
 	}
 	return f.bucketsByProject[projectID], nil
 }
@@ -203,6 +204,25 @@ func TestCollectBucketDatasetsContinuesPastErrors(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not mention %q", err, want)
 		}
+	}
+}
+
+// TestCollectBucketDatasetsKeepsBucketsListedBeforeAnError checks that when a
+// project's listing fails part way through, the buckets already listed are
+// still collected and the listing error is still returned.
+func TestCollectBucketDatasetsKeepsBucketsListedBeforeAnError(t *testing.T) {
+	api := &fakeBucketAPI{
+		bucketsByProject: map[string][]*storage.BucketAttrs{"project-a": {{Name: "first-page-bucket", Location: "US"}}},
+		listErrors:       map[string]error{"project-a": errors.New("backend error")},
+	}
+
+	datasets, err := CollectBucketDatasets(context.Background(), hclog.NewNullLogger(), api, []string{"project-a"})
+
+	if len(datasets) != 1 || datasets[0].Bucket.Name != "first-page-bucket" {
+		t.Errorf("collected %+v, want first-page-bucket", datasets)
+	}
+	if err == nil || !strings.Contains(err.Error(), "project-a") {
+		t.Errorf("CollectBucketDatasets() error = %v, want the project-a list error", err)
 	}
 }
 

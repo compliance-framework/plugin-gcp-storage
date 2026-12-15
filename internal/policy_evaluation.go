@@ -27,20 +27,17 @@ type ResourceEvidenceContext struct {
 }
 
 type ResourceEvaluationErrors struct {
-	Fatal             error
-	NonFatal          error
-	InputBuildFailure bool
+	Fatal    error
+	NonFatal error
 }
 
 func evaluateResources[T any](deps EvaluationDependencies, policyPaths []string, resources []T, buildContext func(T) ResourceEvidenceContext, buildInput func(T) (interface{}, error), onInputError func(T, error), afterGenerate func([]*proto.Evidence, T)) ResourceEvaluationErrors {
 	var accumulatedErrors error
-	inputBuildFailure := false
 
 	for _, resource := range resources {
 		resourceCtx := buildContext(resource)
 		input, err := buildInput(resource)
 		if err != nil {
-			inputBuildFailure = true
 			if onInputError != nil {
 				onInputError(resource, err)
 			}
@@ -60,11 +57,11 @@ func evaluateResources[T any](deps EvaluationDependencies, policyPaths []string,
 		}
 		if err = deps.ApiHelper.CreateEvidence(deps.Context, evidences); err != nil {
 			deps.Logger.Error("failed to send evidences", "error", err)
-			return ResourceEvaluationErrors{Fatal: err, NonFatal: accumulatedErrors, InputBuildFailure: inputBuildFailure}
+			return ResourceEvaluationErrors{Fatal: err, NonFatal: accumulatedErrors}
 		}
 	}
 
-	return ResourceEvaluationErrors{NonFatal: accumulatedErrors, InputBuildFailure: inputBuildFailure}
+	return ResourceEvaluationErrors{NonFatal: accumulatedErrors}
 }
 
 func newResourceEvidenceContext(labels map[string]string, subjects []*proto.Subject, components []*proto.Component, inventory []*proto.InventoryItem) ResourceEvidenceContext {
