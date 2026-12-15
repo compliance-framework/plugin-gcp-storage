@@ -116,8 +116,8 @@ To run the plugin against a local agent checked out next to this repo, see `make
 
 ## Related repositories
 
-- [plugin-gcp-storage-policies](https://github.com/compliance-framework/plugin-gcp-storage-policies)
-  (not created yet)
+- [plugin-gcp-storage-policies](https://github.com/compliance-framework/plugin-gcp-storage-policies),
+  the Rego policies this plugin evaluates
 - [plugin-aws-s3](https://github.com/compliance-framework/plugin-aws-s3), the AWS equivalent
 
 [adc]: https://cloud.google.com/docs/authentication/application-default-credentials
