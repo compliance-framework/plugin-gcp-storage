@@ -18,10 +18,15 @@ type PluginConfig struct {
 // ParseConfig reads the plugin configuration passed by the agent.
 //
 // Projects come from project_ids (comma separated), then project_id, then the
-// GOOGLE_CLOUD_PROJECT environment variable. At least one project is required.
+// GOOGLE_CLOUD_PROJECT environment variable. At least one project is required,
+// and project_id must name only one.
 func ParseConfig(raw map[string]string) (*PluginConfig, error) {
+	projectIDs, err := ResolveProjectIDs(raw)
+	if err != nil {
+		return nil, err
+	}
 	config := &PluginConfig{
-		ProjectIDs: ResolveProjectIDs(raw),
+		ProjectIDs: projectIDs,
 	}
 	if len(config.ProjectIDs) == 0 {
 		return nil, errors.New("no GCP project configured: set project_ids, project_id or GOOGLE_CLOUD_PROJECT")
@@ -36,14 +41,19 @@ func ParseConfig(raw map[string]string) (*PluginConfig, error) {
 	return config, nil
 }
 
-func ResolveProjectIDs(raw map[string]string) []string {
+// ResolveProjectIDs returns the projects to collect from, or none if no source
+// sets one. It returns an error if project_id is used and lists several.
+func ResolveProjectIDs(raw map[string]string) ([]string, error) {
 	if ids := splitAndDedupe(raw["project_ids"]); len(ids) > 0 {
-		return ids
+		return ids, nil
 	}
 	if ids := splitAndDedupe(raw["project_id"]); len(ids) > 0 {
-		return ids[:1]
+		if len(ids) > 1 {
+			return nil, fmt.Errorf("project_id must be a single project, got %q: use project_ids for several projects", raw["project_id"])
+		}
+		return ids, nil
 	}
-	return splitAndDedupe(os.Getenv("GOOGLE_CLOUD_PROJECT"))
+	return splitAndDedupe(os.Getenv("GOOGLE_CLOUD_PROJECT")), nil
 }
 
 func splitAndDedupe(value string) []string {

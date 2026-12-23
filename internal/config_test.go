@@ -2,6 +2,7 @@ package internal
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -18,12 +19,15 @@ import (
 func TestResolveProjectIDsPrefersProjectIDsList(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "env-project")
 
-	got := ResolveProjectIDs(map[string]string{
+	got, err := ResolveProjectIDs(map[string]string{
 		// Padded, duplicated and with empty entries on purpose.
 		"project_ids": " project-a, project-b ,project-a,, ",
 		"project_id":  "single-project",
 	})
 	want := []string{"project-a", "project-b"}
+	if err != nil {
+		t.Fatalf("ResolveProjectIDs() error = %v", err)
+	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ResolveProjectIDs() = %v, want %v", got, want)
 	}
@@ -35,7 +39,10 @@ func TestResolveProjectIDsPrefersProjectIDsList(t *testing.T) {
 func TestResolveProjectIDsFallsBackToProjectID(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "env-project")
 
-	got := ResolveProjectIDs(map[string]string{"project_ids": "  ", "project_id": " single-project "})
+	got, err := ResolveProjectIDs(map[string]string{"project_ids": "  ", "project_id": " single-project "})
+	if err != nil {
+		t.Fatalf("ResolveProjectIDs() error = %v", err)
+	}
 	if !slices.Equal(got, []string{"single-project"}) {
 		t.Fatalf("ResolveProjectIDs() = %v, want [single-project]", got)
 	}
@@ -46,7 +53,10 @@ func TestResolveProjectIDsFallsBackToProjectID(t *testing.T) {
 func TestResolveProjectIDsFallsBackToEnvironment(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "env-project")
 
-	got := ResolveProjectIDs(map[string]string{})
+	got, err := ResolveProjectIDs(map[string]string{})
+	if err != nil {
+		t.Fatalf("ResolveProjectIDs() error = %v", err)
+	}
 	if !slices.Equal(got, []string{"env-project"}) {
 		t.Fatalf("ResolveProjectIDs() = %v, want [env-project]", got)
 	}
@@ -60,6 +70,16 @@ func TestParseConfigRequiresAProject(t *testing.T) {
 
 	if _, err := ParseConfig(map[string]string{}); err == nil {
 		t.Fatal("ParseConfig() error = nil, want an error when no project is configured")
+	}
+}
+
+// TestParseConfigRejectsSeveralProjectsInProjectID checks that a list in
+// project_id is a config error that points to project_ids, rather than all but
+// the first project being silently left out of the scan.
+func TestParseConfigRejectsSeveralProjectsInProjectID(t *testing.T) {
+	_, err := ParseConfig(map[string]string{"project_id": "project-a,project-b"})
+	if err == nil || !strings.Contains(err.Error(), "project_ids") {
+		t.Fatalf("ParseConfig() error = %v, want an error pointing to project_ids", err)
 	}
 }
 
