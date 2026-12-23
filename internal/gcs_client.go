@@ -22,7 +22,8 @@ type BucketAPI interface {
 	// ListBuckets returns the project's buckets. If listing fails part way
 	// through, it returns the buckets read so far along with the error.
 	ListBuckets(ctx context.Context, projectID string) ([]*storage.BucketAttrs, error)
-	BucketIAMBindings(ctx context.Context, bucketName string) ([]IAMBinding, error)
+	// BucketIAMBindings returns the IAM bindings of a bucket listed in projectID.
+	BucketIAMBindings(ctx context.Context, projectID string, bucket *storage.BucketAttrs) ([]IAMBinding, error)
 }
 
 // Limits on Cloud Storage calls. By default the client retries 408, 429 and 5xx
@@ -77,12 +78,20 @@ func (g *gcsBucketAPI) ListBuckets(ctx context.Context, projectID string) ([]*st
 	}
 }
 
-func (g *gcsBucketAPI) BucketIAMBindings(ctx context.Context, bucketName string) ([]IAMBinding, error) {
+func (g *gcsBucketAPI) BucketIAMBindings(ctx context.Context, projectID string, bucket *storage.BucketAttrs) ([]IAMBinding, error) {
 	ctx, cancel := context.WithTimeout(ctx, g.iamTimeout)
 	defer cancel()
 
+	handle := g.client.Bucket(bucket.Name)
+	if bucket.RequesterPays {
+		// Requester Pays buckets reject requests that don't name a project to
+		// bill. Naming one needs serviceusage.services.use on it, so only do
+		// it for the buckets that require it.
+		handle = handle.UserProject(projectID)
+	}
+
 	// V3 is required to read policies that contain conditional bindings.
-	policy, err := g.client.Bucket(bucketName).IAM().V3().Policy(ctx)
+	policy, err := handle.IAM().V3().Policy(ctx)
 	if err != nil {
 		return nil, err
 	}

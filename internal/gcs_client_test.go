@@ -73,7 +73,7 @@ func TestBucketIAMBindingsReadsConditionalBindings(t *testing.T) {
 		]}`))
 	})
 
-	got, err := api.BucketIAMBindings(context.Background(), "example")
+	got, err := api.BucketIAMBindings(context.Background(), "project-a", &storage.BucketAttrs{Name: "example"})
 	if err != nil {
 		t.Fatalf("BucketIAMBindings() error = %v", err)
 	}
@@ -89,6 +89,34 @@ func TestBucketIAMBindingsReadsConditionalBindings(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("BucketIAMBindings() = %+v, want %+v", got, want)
+	}
+}
+
+// TestBucketIAMBindingsBillsProjectForRequesterPays checks that the bucket's
+// project is named as the one to bill for Requester Pays buckets, which reject
+// requests without it, and only for those, since it needs an extra permission.
+func TestBucketIAMBindingsBillsProjectForRequesterPays(t *testing.T) {
+	for _, test := range []struct {
+		requesterPays bool
+		want          string
+	}{
+		{requesterPays: true, want: "project-a"},
+		{requesterPays: false, want: ""},
+	} {
+		var got string
+		api := newTestBucketAPI(t, func(w http.ResponseWriter, r *http.Request) {
+			got = r.URL.Query().Get("userProject")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"version":3}`))
+		})
+
+		bucket := &storage.BucketAttrs{Name: "example", RequesterPays: test.requesterPays}
+		if _, err := api.BucketIAMBindings(context.Background(), "project-a", bucket); err != nil {
+			t.Fatalf("BucketIAMBindings() error = %v", err)
+		}
+		if got != test.want {
+			t.Errorf("requesterPays = %v: userProject = %q, want %q", test.requesterPays, got, test.want)
+		}
 	}
 }
 
@@ -139,7 +167,7 @@ func TestCallsTimeOutWhenTheServerHangs(t *testing.T) {
 	if _, err := api.ListBuckets(ctx, "project-a"); err == nil {
 		t.Error("ListBuckets() error = nil, want a timeout")
 	}
-	if _, err := api.BucketIAMBindings(ctx, "example"); err == nil {
+	if _, err := api.BucketIAMBindings(ctx, "project-a", &storage.BucketAttrs{Name: "example"}); err == nil {
 		t.Error("BucketIAMBindings() error = nil, want a timeout")
 	}
 	if ctx.Err() != nil {

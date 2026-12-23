@@ -137,7 +137,7 @@ func (stubBucketAPI) ListBuckets(context.Context, string) ([]*storage.BucketAttr
 	return []*storage.BucketAttrs{{Name: "example", Location: "US"}}, nil
 }
 
-func (stubBucketAPI) BucketIAMBindings(context.Context, string) ([]internal.IAMBinding, error) {
+func (stubBucketAPI) BucketIAMBindings(context.Context, string, *storage.BucketAttrs) ([]internal.IAMBinding, error) {
 	return nil, nil
 }
 

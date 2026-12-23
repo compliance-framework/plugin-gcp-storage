@@ -31,11 +31,11 @@ func (f *fakeBucketAPI) ListBuckets(_ context.Context, projectID string) ([]*sto
 	return f.bucketsByProject[projectID], nil
 }
 
-func (f *fakeBucketAPI) BucketIAMBindings(_ context.Context, bucketName string) ([]IAMBinding, error) {
-	if err := f.iamErrors[bucketName]; err != nil {
+func (f *fakeBucketAPI) BucketIAMBindings(_ context.Context, _ string, bucket *storage.BucketAttrs) ([]IAMBinding, error) {
+	if err := f.iamErrors[bucket.Name]; err != nil {
 		return nil, err
 	}
-	return f.bindingsByBucket[bucketName], nil
+	return f.bindingsByBucket[bucket.Name], nil
 }
 
 // TestBucketDatasetFromAttrsForHardenedBucket checks the mapping from the GCS

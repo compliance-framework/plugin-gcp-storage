@@ -130,7 +130,7 @@ func CollectBucketDatasets(ctx context.Context, logger hclog.Logger, api BucketA
 				continue
 			}
 
-			bindings, err := api.BucketIAMBindings(ctx, attrs.Name)
+			bindings, err := api.BucketIAMBindings(ctx, projectID, attrs)
 			if err != nil {
 				logger.Error("unable to read bucket IAM policy", "project_id", projectID, "bucket_name", attrs.Name, "error", err)
 				accumulatedErrors = errors.Join(accumulatedErrors, fmt.Errorf("read IAM policy for bucket %s: %w", attrs.Name, err))

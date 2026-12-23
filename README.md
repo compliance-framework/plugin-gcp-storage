@@ -66,6 +66,8 @@ example through a custom role:
 - `storage.buckets.list`
 - `storage.buckets.get`
 - `storage.buckets.getIamPolicy`
+- `serviceusage.services.use`, only if the project has [Requester Pays][requester-pays] buckets.
+  Reading their IAM policy is billed to the project that contains them.
 
 It never reads object data.
 
@@ -121,4 +123,5 @@ To run the plugin against a local agent checked out next to this repo, see `make
   the Rego policies this plugin evaluates
 - [plugin-aws-s3](https://github.com/compliance-framework/plugin-aws-s3), the AWS equivalent
 
+[requester-pays]: https://cloud.google.com/storage/docs/requester-pays
 [adc]: https://cloud.google.com/docs/authentication/application-default-credentials
