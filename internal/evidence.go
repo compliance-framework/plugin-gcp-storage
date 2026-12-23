@@ -8,18 +8,11 @@ import (
 
 const gcsComponentIdentifier = "common-components/google-cloud-storage"
 
-type BucketEvidenceContext struct {
-	Labels     map[string]string
-	Components []*proto.Component
-	Inventory  []*proto.InventoryItem
-	Subjects   []*proto.Subject
-}
-
 // BuildBucketEvidenceContext builds the labels, component, inventory item and
 // subjects attached to every piece of evidence for one bucket. Extra labels
 // from the plugin's policy_labels config are added, but never override the
 // bucket's own identity labels.
-func BuildBucketEvidenceContext(bucket BucketResource, extraLabels map[string]string) BucketEvidenceContext {
+func BuildBucketEvidenceContext(bucket BucketResource, extraLabels map[string]string) ResourceEvidenceContext {
 	labels := MergeMaps(extraLabels, map[string]string{
 		"provider":      "gcp",
 		"type":          "bucket",
@@ -69,7 +62,7 @@ func BuildBucketEvidenceContext(bucket BucketResource, extraLabels map[string]st
 		},
 	}
 
-	return BucketEvidenceContext{
+	return ResourceEvidenceContext{
 		Labels:     labels,
 		Components: components,
 		Inventory:  inventory,
@@ -83,8 +76,7 @@ func EvaluateBucketPolicies(deps EvaluationDependencies, policyPaths []string, b
 		policyPaths,
 		buckets,
 		func(bucket BucketDataset) ResourceEvidenceContext {
-			bucketCtx := BuildBucketEvidenceContext(bucket.Bucket, extraLabels)
-			return newResourceEvidenceContext(bucketCtx.Labels, bucketCtx.Subjects, bucketCtx.Components, bucketCtx.Inventory)
+			return BuildBucketEvidenceContext(bucket.Bucket, extraLabels)
 		},
 		func(bucket BucketDataset) (interface{}, error) {
 			return BuildBucketPolicyInput(bucket)

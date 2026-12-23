@@ -64,15 +64,6 @@ func evaluateResources[T any](deps EvaluationDependencies, policyPaths []string,
 	return ResourceEvaluationErrors{NonFatal: accumulatedErrors}
 }
 
-func newResourceEvidenceContext(labels map[string]string, subjects []*proto.Subject, components []*proto.Component, inventory []*proto.InventoryItem) ResourceEvidenceContext {
-	return ResourceEvidenceContext{
-		Labels:     labels,
-		Components: components,
-		Inventory:  inventory,
-		Subjects:   subjects,
-	}
-}
-
 func generateResourceEvidences(ctx context.Context, logger hclog.Logger, actors []*proto.OriginActor, policyPaths []string, input interface{}, labels map[string]string, subjects []*proto.Subject, components []*proto.Component, inventory []*proto.InventoryItem, policyData map[string]interface{}) ([]*proto.Evidence, error) {
 	activities := make([]*proto.Activity, 0)
 	evidences := make([]*proto.Evidence, 0)
