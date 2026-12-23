@@ -98,7 +98,8 @@ violation contains {"id": "bucket_is_public"} if {
 ```
 
 If listing a project's buckets or reading a bucket's IAM policy fails, the error is logged and
-returned, the run is marked as failed, and the other buckets are still evaluated.
+returned, the run is marked as failed, and the other buckets are still evaluated. Failing calls
+are retried up to 5 times, for at most 2 minutes per project listing and 30 seconds per bucket.
 
 ## Development
 

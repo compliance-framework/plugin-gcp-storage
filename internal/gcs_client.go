@@ -3,6 +3,7 @@ package internal
 import (
 	"context"
 	"errors"
+	"time"
 
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/iterator"
@@ -24,8 +25,28 @@ type BucketAPI interface {
 	BucketIAMBindings(ctx context.Context, bucketName string) ([]IAMBinding, error)
 }
 
+// Limits on Cloud Storage calls. By default the client retries 408, 429 and 5xx
+// responses until its context ends, so without these one failing bucket could
+// use up the whole run's time.
+const (
+	maxCallAttempts    = 5
+	listBucketsTimeout = 2 * time.Minute // all pages of one project
+	iamPolicyTimeout   = 30 * time.Second
+)
+
 type gcsBucketAPI struct {
-	client *storage.Client
+	client      *storage.Client
+	listTimeout time.Duration
+	iamTimeout  time.Duration
+}
+
+func newGCSBucketAPI(client *storage.Client) *gcsBucketAPI {
+	client.SetRetry(storage.WithMaxAttempts(maxCallAttempts))
+	return &gcsBucketAPI{
+		client:      client,
+		listTimeout: listBucketsTimeout,
+		iamTimeout:  iamPolicyTimeout,
+	}
 }
 
 // NewGCSBucketAPI returns a BucketAPI backed by a Cloud Storage client that
@@ -35,10 +56,13 @@ func NewGCSBucketAPI(ctx context.Context) (BucketAPI, func() error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return &gcsBucketAPI{client: client}, client.Close, nil
+	return newGCSBucketAPI(client), client.Close, nil
 }
 
 func (g *gcsBucketAPI) ListBuckets(ctx context.Context, projectID string) ([]*storage.BucketAttrs, error) {
+	ctx, cancel := context.WithTimeout(ctx, g.listTimeout)
+	defer cancel()
+
 	it := g.client.Buckets(ctx, projectID)
 	buckets := make([]*storage.BucketAttrs, 0)
 	for {
@@ -54,6 +78,9 @@ func (g *gcsBucketAPI) ListBuckets(ctx context.Context, projectID string) ([]*st
 }
 
 func (g *gcsBucketAPI) BucketIAMBindings(ctx context.Context, bucketName string) ([]IAMBinding, error) {
+	ctx, cancel := context.WithTimeout(ctx, g.iamTimeout)
+	defer cancel()
+
 	// V3 is required to read policies that contain conditional bindings.
 	policy, err := g.client.Bucket(bucketName).IAM().V3().Policy(ctx)
 	if err != nil {
