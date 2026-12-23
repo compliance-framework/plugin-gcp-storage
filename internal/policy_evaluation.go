@@ -3,6 +3,7 @@ package internal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	policyManager "github.com/compliance-framework/agent/policy-manager"
@@ -31,7 +32,7 @@ type ResourceEvaluationErrors struct {
 	NonFatal error
 }
 
-func evaluateResources[T any](deps EvaluationDependencies, policyPaths []string, resources []T, buildContext func(T) ResourceEvidenceContext, buildInput func(T) (interface{}, error), onInputError func(T, error), afterGenerate func([]*proto.Evidence, T)) ResourceEvaluationErrors {
+func evaluateResources[T any](deps EvaluationDependencies, policyPaths []string, resources []T, describe func(T) string, buildContext func(T) ResourceEvidenceContext, buildInput func(T) (interface{}, error), onInputError func(T, error), afterGenerate func([]*proto.Evidence, T)) ResourceEvaluationErrors {
 	var accumulatedErrors error
 
 	for _, resource := range resources {
@@ -56,6 +57,7 @@ func evaluateResources[T any](deps EvaluationDependencies, policyPaths []string,
 			continue
 		}
 		if err = deps.ApiHelper.CreateEvidence(deps.Context, evidences); err != nil {
+			err = fmt.Errorf("send evidence for %s: %w", describe(resource), err)
 			deps.Logger.Error("failed to send evidences", "error", err)
 			return ResourceEvaluationErrors{Fatal: err, NonFatal: accumulatedErrors}
 		}

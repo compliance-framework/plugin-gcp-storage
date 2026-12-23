@@ -119,7 +119,7 @@ func (l *CompliancePlugin) Eval(request *proto.EvalRequest, apiHelper runner.Api
 	if bucketPolicyPaths := policyPathsByBehavior["bucket"]; len(bucketPolicyPaths) > 0 {
 		result := internal.EvaluateBucketPolicies(deps, bucketPolicyPaths, buckets, l.config.PolicyLabels)
 		if fatal := applyResourceEvaluationErrors(result, &evalStatus, &accumulatedErrors); fatal != nil {
-			return &proto.EvalResponse{Status: proto.ExecutionStatus_FAILURE}, fatal
+			return &proto.EvalResponse{Status: proto.ExecutionStatus_FAILURE}, errors.Join(accumulatedErrors, fatal)
 		}
 	}
 

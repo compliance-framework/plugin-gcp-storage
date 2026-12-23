@@ -75,6 +75,9 @@ func EvaluateBucketPolicies(deps EvaluationDependencies, policyPaths []string, b
 		deps,
 		policyPaths,
 		buckets,
+		func(bucket BucketDataset) string {
+			return "bucket " + bucket.Bucket.Name
+		},
 		func(bucket BucketDataset) ResourceEvidenceContext {
 			return BuildBucketEvidenceContext(bucket.Bucket, extraLabels)
 		},

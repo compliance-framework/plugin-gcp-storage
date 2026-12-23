@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -251,10 +252,15 @@ func TestEvalSendsEvidenceForEachBucket(t *testing.T) {
 }
 
 // TestEvalFailsWhenEvidenceCannotBeSent checks that an error from the CCF API
-// is returned with a FAILURE status.
+// is returned with a FAILURE status, that it names the bucket, and that it does
+// not hide errors from earlier in the run (here, an unreadable IAM policy).
 func TestEvalFailsWhenEvidenceCannotBeSent(t *testing.T) {
 	sendErr := errors.New("api unavailable")
-	plugin := newTestPlugin(stubBucketAPI{names: []string{"example"}})
+	iamErr := errors.New("permission denied")
+	plugin := newTestPlugin(stubBucketAPI{
+		names:     []string{"unreadable", "example"},
+		iamErrors: map[string]error{"unreadable": iamErr},
+	})
 
 	resp, err := plugin.Eval(
 		&proto.EvalRequest{PolicyPaths: []string{writePolicyBundle(t, blockedNamesPolicy)}},
@@ -263,8 +269,11 @@ func TestEvalFailsWhenEvidenceCannotBeSent(t *testing.T) {
 	if resp.GetStatus() != proto.ExecutionStatus_FAILURE {
 		t.Errorf("Eval() status = %v, want FAILURE", resp.GetStatus())
 	}
-	if !errors.Is(err, sendErr) {
-		t.Errorf("Eval() error = %v, want it to include %v", err, sendErr)
+	if !errors.Is(err, sendErr) || !strings.Contains(err.Error(), "send evidence for bucket example") {
+		t.Errorf("Eval() error = %v, want %q for bucket example", err, sendErr)
+	}
+	if !errors.Is(err, iamErr) {
+		t.Errorf("Eval() error = %v, want it to include the earlier %q", err, iamErr)
 	}
 }
 
