@@ -24,8 +24,14 @@ func buildSubjectTemplates() []*proto.SubjectTemplate {
 	}
 }
 
+// selectorLabelsForType includes the provider because other plugins, such as
+// plugin-aws-s3, also use generic types like "bucket".
 func selectorLabelsForType(resourceType string) []*proto.SubjectLabelSelector {
 	return []*proto.SubjectLabelSelector{
+		{
+			Key:   "provider",
+			Value: "gcp",
+		},
 		{
 			Key:   "type",
 			Value: resourceType,

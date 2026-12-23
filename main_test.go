@@ -206,6 +206,21 @@ func TestSubjectTemplateLabelsAreDeclared(t *testing.T) {
 	}
 }
 
+// TestSubjectTemplatesSelectOnProvider checks that every subject template only
+// matches GCP evidence. Other plugins use the same generic types (the S3 plugin
+// also has "bucket"), so the type alone could match their subjects.
+func TestSubjectTemplatesSelectOnProvider(t *testing.T) {
+	for _, template := range buildSubjectTemplates() {
+		selectors := make(map[string]string)
+		for _, selector := range template.GetSelectorLabels() {
+			selectors[selector.GetKey()] = selector.GetValue()
+		}
+		if selectors["provider"] != "gcp" || selectors["type"] == "" {
+			t.Errorf("template %s: selectors = %v, want provider=gcp and a type", template.GetName(), selectors)
+		}
+	}
+}
+
 // TestNewEvalContextHasDefaultTimeout checks that the context used for an
 // Eval run has a deadline no further away than defaultEvalTimeout, so a hung
 // GCP call can't block the agent forever.
