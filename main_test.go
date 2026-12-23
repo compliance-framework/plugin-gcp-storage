@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/storage"
+	"github.com/compliance-framework/agent/runner"
 	"github.com/compliance-framework/agent/runner/proto"
 	"github.com/compliance-framework/plugin-gcp-storage/internal"
 	"github.com/hashicorp/go-hclog"
@@ -130,36 +132,148 @@ func TestEvalSkipsCollectionWhenNoBucketPoliciesMatch(t *testing.T) {
 	}
 }
 
-// stubBucketAPI returns one private bucket for every project.
-type stubBucketAPI struct{}
-
-func (stubBucketAPI) ListBuckets(context.Context, string) ([]*storage.BucketAttrs, error) {
-	return []*storage.BucketAttrs{{Name: "example", Location: "US"}}, nil
+// stubBucketAPI returns the named buckets, all private, for every project.
+// Reading the IAM policy of a bucket in iamErrors fails.
+type stubBucketAPI struct {
+	names     []string
+	iamErrors map[string]error
 }
 
-func (stubBucketAPI) BucketIAMBindings(context.Context, string, *storage.BucketAttrs) ([]internal.IAMBinding, error) {
-	return nil, nil
+func (s stubBucketAPI) ListBuckets(context.Context, string) ([]*storage.BucketAttrs, error) {
+	buckets := make([]*storage.BucketAttrs, 0, len(s.names))
+	for _, name := range s.names {
+		buckets = append(buckets, &storage.BucketAttrs{Name: name, Location: "US"})
+	}
+	return buckets, nil
+}
+
+func (s stubBucketAPI) BucketIAMBindings(_ context.Context, _ string, bucket *storage.BucketAttrs) ([]internal.IAMBinding, error) {
+	return nil, s.iamErrors[bucket.Name]
+}
+
+// recordingAPIHelper keeps the evidence it is sent, or fails with err if set.
+// The embedded interface is nil: Eval only sends evidence.
+type recordingAPIHelper struct {
+	runner.ApiHelper
+	evidences []*proto.Evidence
+	err       error
+}
+
+func (r *recordingAPIHelper) CreateEvidence(_ context.Context, evidences []*proto.Evidence) error {
+	if r.err != nil {
+		return r.err
+	}
+	r.evidences = append(r.evidences, evidences...)
+	return nil
+}
+
+// writePolicyBundle writes one policy to a directory whose path matches the
+// default bucket behavior, and returns that path.
+func writePolicyBundle(t *testing.T, policy string) string {
+	t.Helper()
+	bundle := filepath.Join(t.TempDir(), "gcp-storage-policies")
+	if err := os.Mkdir(bundle, 0o750); err != nil {
+		t.Fatalf("create bundle: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bundle, "policy.rego"), []byte(policy), 0o600); err != nil {
+		t.Fatalf("write policy: %v", err)
+	}
+	return bundle
+}
+
+func newTestPlugin(api internal.BucketAPI) *CompliancePlugin {
+	return &CompliancePlugin{
+		logger: hclog.NewNullLogger(),
+		config: &internal.PluginConfig{ProjectIDs: []string{"project-a"}},
+		newBucketAPI: func(context.Context) (internal.BucketAPI, func() error, error) {
+			return api, nil, nil
+		},
+	}
+}
+
+// blockedNamesPolicy fails buckets whose name is in policy_data's blocked_names.
+const blockedNamesPolicy = `package compliance_framework.blocked_names
+
+import rego.v1
+
+title := "Bucket name is allowed"
+
+description := "Bucket names must not be blocked."
+
+violation contains {"id": "bucket_name_blocked"} if {
+	input.bucket.name in data.blocked_names
+}
+`
+
+// TestEvalSendsEvidenceForEachBucket runs a real policy over two buckets and
+// checks the evidence sent for each: the result, which depends on policy_data
+// reaching the policy, the title prefixed with the bucket name, and the
+// bucket's own labels plus the configured policy_labels.
+func TestEvalSendsEvidenceForEachBucket(t *testing.T) {
+	plugin := newTestPlugin(stubBucketAPI{names: []string{"allowed", "blocked"}})
+	plugin.config.PolicyLabels = map[string]string{"team": "platform"}
+	plugin.policyData = map[string]interface{}{"blocked_names": []interface{}{"blocked"}}
+	apiHelper := &recordingAPIHelper{}
+
+	resp, err := plugin.Eval(&proto.EvalRequest{PolicyPaths: []string{writePolicyBundle(t, blockedNamesPolicy)}}, apiHelper)
+	if err != nil {
+		t.Fatalf("Eval() error = %v", err)
+	}
+	// A violation is a result, not a failed run.
+	if resp.GetStatus() != proto.ExecutionStatus_SUCCESS {
+		t.Errorf("Eval() status = %v, want SUCCESS", resp.GetStatus())
+	}
+
+	want := []struct {
+		bucket string
+		state  proto.EvidenceStatusState
+	}{
+		{"allowed", proto.EvidenceStatusState_EVIDENCE_STATUS_STATE_SATISFIED},
+		{"blocked", proto.EvidenceStatusState_EVIDENCE_STATUS_STATE_NOT_SATISFIED},
+	}
+	if len(apiHelper.evidences) != len(want) {
+		t.Fatalf("sent %d pieces of evidence, want %d", len(apiHelper.evidences), len(want))
+	}
+	for i, w := range want {
+		evidence := apiHelper.evidences[i]
+		if got := evidence.GetStatus().GetState(); got != w.state {
+			t.Errorf("bucket %s: state = %v, want %v", w.bucket, got, w.state)
+		}
+		if got, wantTitle := evidence.GetTitle(), w.bucket+" | Bucket name is allowed"; got != wantTitle {
+			t.Errorf("title = %q, want %q", got, wantTitle)
+		}
+		for key, value := range map[string]string{"bucket_name": w.bucket, "project_id": "project-a", "team": "platform"} {
+			if got := evidence.GetLabels()[key]; got != value {
+				t.Errorf("bucket %s: label %s = %q, want %q", w.bucket, key, got, value)
+			}
+		}
+	}
+}
+
+// TestEvalFailsWhenEvidenceCannotBeSent checks that an error from the CCF API
+// is returned with a FAILURE status.
+func TestEvalFailsWhenEvidenceCannotBeSent(t *testing.T) {
+	sendErr := errors.New("api unavailable")
+	plugin := newTestPlugin(stubBucketAPI{names: []string{"example"}})
+
+	resp, err := plugin.Eval(
+		&proto.EvalRequest{PolicyPaths: []string{writePolicyBundle(t, blockedNamesPolicy)}},
+		&recordingAPIHelper{err: sendErr},
+	)
+	if resp.GetStatus() != proto.ExecutionStatus_FAILURE {
+		t.Errorf("Eval() status = %v, want FAILURE", resp.GetStatus())
+	}
+	if !errors.Is(err, sendErr) {
+		t.Errorf("Eval() error = %v, want it to include %v", err, sendErr)
+	}
 }
 
 // TestEvalReportsFailureWhenPolicyEvaluationFails checks that a bundle that
 // can't be evaluated (here, invalid Rego) gives a FAILURE status to match the
 // returned error, even though the buckets were collected successfully.
 func TestEvalReportsFailureWhenPolicyEvaluationFails(t *testing.T) {
-	bundle := filepath.Join(t.TempDir(), "gcp-storage-policies")
-	if err := os.Mkdir(bundle, 0o750); err != nil {
-		t.Fatalf("create bundle: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(bundle, "broken.rego"), []byte("not valid rego {"), 0o600); err != nil {
-		t.Fatalf("write policy: %v", err)
-	}
-
-	plugin := &CompliancePlugin{
-		logger: hclog.NewNullLogger(),
-		config: &internal.PluginConfig{ProjectIDs: []string{"project-a"}},
-		newBucketAPI: func(context.Context) (internal.BucketAPI, func() error, error) {
-			return stubBucketAPI{}, nil, nil
-		},
-	}
+	bundle := writePolicyBundle(t, "not valid rego {")
+	plugin := newTestPlugin(stubBucketAPI{names: []string{"example"}})
 
 	resp, err := plugin.Eval(&proto.EvalRequest{PolicyPaths: []string{bundle}}, nil)
 	if err == nil {
