@@ -1,0 +1,6 @@
+apiVersion: harness.ccf.dev/v1alpha1
+kind: Scenario
+metadata: { name: iam-refused, description: "The IAM policy of one bucket may not be read" }
+extends: baseline
+faults:
+  - { kind: status, op: storage.buckets.getIamPolicy, status: 403, where: { bucket: app-data } }

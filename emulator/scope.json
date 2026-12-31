@@ -1,0 +1,45 @@
+{
+  "apiVersion": "harness.ccf.dev/v1alpha1",
+  "kind": "EmulatorScope",
+  "plugin": "plugin-gcp-storage",
+  "manifest": {
+    "commit": "0000000000000000000000000000000000000000",
+    "sha256": "7b861ebd07c9de324c209c855dc484a0ffdaad71b843bef22f6aee55a7057221"
+  },
+  "operations": [
+    {
+      "id": "storage.buckets.list",
+      "spec": "rest",
+      "use": "read",
+      "docs": "https://docs.cloud.google.com/storage/docs/json_api/v1/buckets/list",
+      "pagination": "cursor-param",
+      "errors": [
+        400,
+        401,
+        403,
+        429
+      ]
+    },
+    {
+      "id": "storage.buckets.getIamPolicy",
+      "spec": "rest",
+      "use": "read",
+      "docs": "https://docs.cloud.google.com/storage/docs/json_api/v1/buckets/getIamPolicy",
+      "pagination": "none",
+      "errors": [
+        400,
+        401,
+        403,
+        404,
+        429
+      ]
+    }
+  ],
+  "requests": {},
+  "auth": [
+    "jwt-bearer"
+  ],
+  "faults": [
+    "server-error"
+  ]
+}

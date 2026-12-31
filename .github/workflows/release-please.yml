@@ -15,7 +15,7 @@ jobs:
   release-please:
     # Skipped while this is a template repo (plugin-template never releases); runs in repos created from it.
     if: ${{ !github.event.repository.is_template }}
-    uses: compliance-framework/workflows/.github/workflows/release-please.yml@a7d631a9ed7e52407825e03904b15ec6715c95dc # v1.10.0
+    uses: compliance-framework/workflows/.github/workflows/release-please.yml@d1447e03789ae90095eeae5281a0196906781c1b # v1.12.0
     permissions:
       contents: read
     secrets: inherit

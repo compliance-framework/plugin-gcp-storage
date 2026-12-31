@@ -1,0 +1,6 @@
+apiVersion: harness.ccf.dev/v1alpha1
+kind: ConformanceCases
+operations:
+  storage.buckets.list:
+    params: { project: example-shared, projection: full }
+    expect: { resource: bucket, parent: example-shared }

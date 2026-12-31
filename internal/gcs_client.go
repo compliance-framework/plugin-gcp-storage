@@ -7,6 +7,7 @@ import (
 
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/iterator"
+	"google.golang.org/api/option"
 )
 
 // IAMBinding is one role binding from a bucket's IAM policy.
@@ -51,9 +52,14 @@ func newGCSBucketAPI(client *storage.Client) *gcsBucketAPI {
 }
 
 // NewGCSBucketAPI returns a BucketAPI backed by a Cloud Storage client that
-// authenticates with Application Default Credentials.
-func NewGCSBucketAPI(ctx context.Context) (BucketAPI, func() error, error) {
-	client, err := storage.NewClient(ctx)
+// authenticates with Application Default Credentials. baseURL is the address of
+// the API, or empty for Google's own.
+func NewGCSBucketAPI(ctx context.Context, baseURL string) (BucketAPI, func() error, error) {
+	var options []option.ClientOption
+	if baseURL != "" {
+		options = append(options, option.WithEndpoint(baseURL+"/storage/v1/"))
+	}
+	client, err := storage.NewClient(ctx, options...)
 	if err != nil {
 		return nil, nil, err
 	}

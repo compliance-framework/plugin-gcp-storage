@@ -1,0 +1,6 @@
+apiVersion: harness.ccf.dev/v1alpha1
+kind: Scenario
+metadata: { name: project-refused, description: "The buckets of one project may not be listed" }
+extends: baseline
+faults:
+  - { kind: status, op: storage.buckets.list, status: 403, where: { project: example-prod } }

@@ -1,0 +1,8 @@
+# How the plugin is configured to run against the emulator in emulator/. It signs in with Application Default Credentials: the
+# harness writes a service account file for the run, and sets GOOGLE_APPLICATION_CREDENTIALS to it.
+apiVersion: harness.ccf.dev/v1alpha1
+kind: PluginE2E
+runs:
+  - name: service-account
+    config: { base_url: "${EMU_URL}", project_ids: "example-prod,example-shared" }
+    policyBehavior: { policies: [bucket] } # wherever the checkout of the policies is

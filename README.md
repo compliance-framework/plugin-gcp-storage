@@ -36,6 +36,7 @@ Any policy path containing `gcp-storage-policies` is run against every bucket. S
 | `project_ids`   | Comma-separated GCP project IDs whose buckets are collected.              |
 | `project_id`    | A single project ID, used when `project_ids` is not set.                  |
 | `policy_labels` | JSON object of extra labels added to every piece of evidence (optional). |
+| `base_url`      | Address of the Cloud Storage API (optional, `https://storage.googleapis.com`). |
 
 When neither key is set, the plugin falls back to the `GOOGLE_CLOUD_PROJECT` environment variable.
 Configure fails if no project can be found.
@@ -43,6 +44,9 @@ Configure fails if no project can be found.
 Credentials come from [Application Default Credentials][adc]: a service account key in
 `GOOGLE_APPLICATION_CREDENTIALS`, workload identity, or `gcloud auth application-default login`
 for local runs.
+
+`base_url` is for a Private Service Connect endpoint or an emulator. The plugin adds `/storage/v1/` to it, and sends its
+access token there, so only name an address that you trust. Its credentials still come from Application Default Credentials.
 
 Any agent-supplied `policy_data` is passed through to Rego as `data.*`.
 
@@ -108,7 +112,11 @@ are retried up to 5 times, for at most 2 minutes per project listing and 30 seco
 ```shell
 go test ./...   # or: make test
 make build      # writes dist/plugin
+make integration-test  # runs the built plugin against the emulator
 ```
+
+`emulator/` answers the part of the Cloud Storage API that the plugin reads, from made-up buckets, so nobody needs a GCP
+project to test the plugin. See [emulator/README.md](emulator/README.md).
 
 To run the plugin against a local agent checked out next to this repo, see `make run`.
 

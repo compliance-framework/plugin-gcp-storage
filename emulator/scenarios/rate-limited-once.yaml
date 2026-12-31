@@ -1,0 +1,6 @@
+apiVersion: harness.ccf.dev/v1alpha1
+kind: Scenario
+metadata: { name: rate-limited-once, description: "There were too many calls, and the next one is answered" }
+extends: baseline
+faults:
+  - { kind: status, op: storage.buckets.getIamPolicy, status: 429, times: 1, where: { bucket: app-data } }
