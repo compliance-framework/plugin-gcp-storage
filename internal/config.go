@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -11,6 +12,8 @@ import (
 type PluginConfig struct {
 	// ProjectIDs are the GCP projects whose buckets are collected.
 	ProjectIDs []string
+	// BaseURL is the address of the Cloud Storage API. Empty means Google's own.
+	BaseURL string
 	// PolicyLabels are extra labels added to every piece of evidence.
 	PolicyLabels map[string]string
 }
@@ -32,6 +35,11 @@ func ParseConfig(raw map[string]string) (*PluginConfig, error) {
 		return nil, errors.New("no GCP project configured: set project_ids, project_id or GOOGLE_CLOUD_PROJECT")
 	}
 
+	config.BaseURL, err = parseBaseURL(raw["base_url"])
+	if err != nil {
+		return nil, err
+	}
+
 	if v := strings.TrimSpace(raw["policy_labels"]); v != "" {
 		if err := json.Unmarshal([]byte(v), &config.PolicyLabels); err != nil {
 			return nil, fmt.Errorf("could not parse policy_labels: %w", err)
@@ -39,6 +47,23 @@ func ParseConfig(raw map[string]string) (*PluginConfig, error) {
 	}
 
 	return config, nil
+}
+
+// parseBaseURL checks base_url and drops the slash at its end. The value isn't
+// repeated in the error, since it can hold a password.
+func parseBaseURL(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	address, err := url.Parse(value)
+	if err != nil || (address.Scheme != "http" && address.Scheme != "https") || address.Host == "" {
+		return "", errors.New("base_url must be an absolute http or https URL")
+	}
+	if address.User != nil || strings.ContainsAny(value, "?#") {
+		return "", errors.New("base_url must not have a user, a query or a fragment")
+	}
+	return strings.TrimRight(value, "/"), nil
 }
 
 // ResolveProjectIDs returns the projects to collect from, or none if no source

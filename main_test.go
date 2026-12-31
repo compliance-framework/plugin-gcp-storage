@@ -117,7 +117,7 @@ func TestEvalSkipsCollectionWhenNoBucketPoliciesMatch(t *testing.T) {
 		logger: hclog.NewNullLogger(),
 		config: &internal.PluginConfig{ProjectIDs: []string{"project-a"}},
 		// Fails the test if Eval ever tries to build a client.
-		newBucketAPI: func(context.Context) (internal.BucketAPI, func() error, error) {
+		newBucketAPI: func(context.Context, string) (internal.BucketAPI, func() error, error) {
 			t.Fatal("Cloud Storage client created although no bucket policy was requested")
 			return nil, nil, nil
 		},
@@ -186,7 +186,7 @@ func newTestPlugin(api internal.BucketAPI) *CompliancePlugin {
 	return &CompliancePlugin{
 		logger: hclog.NewNullLogger(),
 		config: &internal.PluginConfig{ProjectIDs: []string{"project-a"}},
-		newBucketAPI: func(context.Context) (internal.BucketAPI, func() error, error) {
+		newBucketAPI: func(context.Context, string) (internal.BucketAPI, func() error, error) {
 			return api, nil, nil
 		},
 	}

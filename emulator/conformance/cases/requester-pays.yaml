@@ -1,0 +1,6 @@
+apiVersion: harness.ccf.dev/v1alpha1
+kind: ConformanceCases
+operations:
+  storage.buckets.getIamPolicy:
+    params: { bucket: partner-exchange, optionsRequestedPolicyVersion: 3, userProject: example-shared }
+    expect: { resource: policy, key: projects/_/buckets/partner-exchange }

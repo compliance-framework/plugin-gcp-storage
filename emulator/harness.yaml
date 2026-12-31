@@ -1,0 +1,37 @@
+# What the vendor documents and its specifications leave out. harness init emulator proposed this from the
+# plan and the specification: check every line against the vendor's documentation.
+apiVersion: harness.ccf.dev/v1alpha1
+kind: HarnessConfig
+
+# Which specification answers for which address.
+routes:
+  - { spec: "rest", hosts: ["storage.googleapis.com"], prefix: "/" }
+
+# The specification has no schema for errors, so nothing judges their bodies. Google documents their form
+# (https://docs.cloud.google.com/storage/docs/json_api/v1/status-codes), and handlers/errors.go writes it.
+errorEnvelopes:
+  "rest": { none: true }
+
+# The client library signs a JWT with the key of a service account, and gets an access token for it:
+# https://developers.google.com/identity/protocols/oauth2/service-account
+jwtBearer: { uses: ["grant"], tokenUrl: "https://oauth2.googleapis.com/token", credentialsFile: "google-service-account" }
+
+requiredResponseHeaders: []
+# The specification is older than this parameter, and the client library always sends it.
+undeclaredParams:
+  - { op: storage.buckets.list, name: returnPartialSuccess, docs: "https://docs.cloud.google.com/storage/docs/json_api/v1/buckets/list" }
+
+# What the emulator stores: a name, the schema of its objects, and the fields that tell two apart, such as
+# { name: organization, schema: "#/components/schemas/organization-full", key: [login] }
+# parent: organization says that an object belongs to one, and its key is then ORGANIZATION-KEY/ITS-OWN, in cases.yaml too.
+# own: [plan] lists fields that the schema does not have and a handler needs: no answer may hold them.
+resources:
+  - { name: project, key: [id] }
+  - { name: bucket, schema: "#/components/schemas/Bucket", key: [name], parent: project }
+  - { name: policy, schema: "#/components/schemas/Policy", key: [resourceId] }
+
+# What leads to the next page of a list, by operation, where the name of its parameter does not tell what it holds:
+# page (the number of the page), offset (how many items come before it), cursor (a text that the page before gave) or
+# lastId (the id of the last item before it), and size, such as { orgs/list: { lastId: since, size: per_page } }
+pages:
+  storage.buckets.list: { cursor: pageToken, size: maxResults, next: /nextPageToken }

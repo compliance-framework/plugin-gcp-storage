@@ -109,3 +109,32 @@ func TestParseConfigRejectsInvalidPolicyLabels(t *testing.T) {
 		t.Fatal("ParseConfig() error = nil, want an error for invalid policy_labels")
 	}
 }
+
+// TestParseConfigReadsBaseURL checks which addresses base_url takes, and that a
+// refused one is not repeated in the error.
+func TestParseConfigReadsBaseURL(t *testing.T) {
+	for value, want := range map[string]string{
+		"":                               "",
+		" https://storage.example.com/ ": "https://storage.example.com",
+		"http://127.0.0.1:8080":          "http://127.0.0.1:8080",
+		"https://proxy.example.com/gcs/": "https://proxy.example.com/gcs",
+	} {
+		config, err := ParseConfig(map[string]string{"project_id": "project-a", "base_url": value})
+		if err != nil {
+			t.Errorf("ParseConfig(base_url = %q) error = %v", value, err)
+		} else if config.BaseURL != want {
+			t.Errorf("ParseConfig(base_url = %q).BaseURL = %q, want %q", value, config.BaseURL, want)
+		}
+	}
+	for _, value := range []string{
+		"storage.example.com", "ftp://storage.example.com", "https://", "https://user:hunter2@storage.example.com",
+		"https://storage.example.com?key=hunter2", "https://storage.example.com/#", "https://hunter2 .example.com",
+	} {
+		_, err := ParseConfig(map[string]string{"project_id": "project-a", "base_url": value})
+		if err == nil {
+			t.Errorf("ParseConfig(base_url = %q) error = nil, want one", value)
+		} else if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("ParseConfig(base_url = %q) error = %q, which repeats the value", value, err)
+		}
+	}
+}

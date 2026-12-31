@@ -18,7 +18,7 @@ type CompliancePlugin struct {
 	config     *internal.PluginConfig
 	policyData map[string]interface{}
 	// newBucketAPI creates the Cloud Storage client. Tests replace it with a fake.
-	newBucketAPI func(ctx context.Context) (internal.BucketAPI, func() error, error)
+	newBucketAPI func(ctx context.Context, baseURL string) (internal.BucketAPI, func() error, error)
 }
 
 const defaultEvalTimeout = 10 * time.Minute
@@ -89,7 +89,7 @@ func (l *CompliancePlugin) Eval(request *proto.EvalRequest, apiHelper runner.Api
 	if newBucketAPI == nil {
 		newBucketAPI = internal.NewGCSBucketAPI
 	}
-	bucketAPI, closeClient, err := newBucketAPI(ctx)
+	bucketAPI, closeClient, err := newBucketAPI(ctx, l.config.BaseURL)
 	if err != nil {
 		return &proto.EvalResponse{Status: proto.ExecutionStatus_FAILURE}, fmt.Errorf("failed to create Cloud Storage client: %w", err)
 	}

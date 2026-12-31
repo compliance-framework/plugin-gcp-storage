@@ -1,0 +1,153 @@
+# What the emulator holds when it starts: the objects of harness.yaml's resources, in the form that Google's API has them.
+# They are made up. Every policy of plugin-gcp-storage-policies passes on them, or skips a bucket that is not in its scope.
+# audit-logs has the label log_archive, which puts it in the scope of all of them.
+apiVersion: harness.ccf.dev/v1alpha1
+kind: Scenario
+metadata: { name: baseline, description: "Where every scenario starts" }
+clock: "2026-01-15T12:00:00Z"
+state:
+  project:
+    - object: { id: example-prod }
+    - object: { id: example-shared }
+    - object: { id: example-empty }
+  bucket:
+    - parent: example-prod
+      object:
+        kind: "storage#bucket"
+        selfLink: "https://www.googleapis.com/storage/v1/b/app-data"
+        id: "app-data"
+        name: "app-data"
+        projectNumber: "100000000001"
+        metageneration: "3"
+        location: "EU"
+        locationType: "multi-region"
+        storageClass: "STANDARD"
+        etag: "CAM="
+        timeCreated: "2025-11-03T09:12:44.120Z"
+        updated: "2025-12-01T10:00:00.000Z"
+        owner: { entity: "project-owners-100000000001" }
+        iamConfiguration: { publicAccessPrevention: "enforced", uniformBucketLevelAccess: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" }, bucketPolicyOnly: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" } }
+        softDeletePolicy: { retentionDurationSeconds: "604800", effectiveTime: "2025-11-03T09:12:44.120Z" }
+        rpo: "DEFAULT"
+    - parent: example-prod
+      object:
+        kind: "storage#bucket"
+        selfLink: "https://www.googleapis.com/storage/v1/b/audit-logs"
+        id: "audit-logs"
+        name: "audit-logs"
+        projectNumber: "100000000001"
+        metageneration: "3"
+        location: "EU"
+        locationType: "multi-region"
+        storageClass: "STANDARD"
+        etag: "CAM="
+        timeCreated: "2025-11-03T09:12:44.120Z"
+        updated: "2025-12-01T10:00:00.000Z"
+        owner: { entity: "project-owners-100000000001" }
+        iamConfiguration: { publicAccessPrevention: "enforced", uniformBucketLevelAccess: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" }, bucketPolicyOnly: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" } }
+        softDeletePolicy: { retentionDurationSeconds: "604800", effectiveTime: "2025-11-03T09:12:44.120Z" }
+        rpo: "DEFAULT"
+        labels: { log_archive: "true", team: "platform" }
+        versioning: { enabled: true }
+        retentionPolicy: { retentionPeriod: "2592000", effectiveTime: "2025-11-03T09:12:44.120Z", isLocked: true }
+        encryption: { defaultKmsKeyName: "projects/example-prod/locations/europe/keyRings/storage/cryptoKeys/audit" }
+        logging: { logBucket: "usage-logs", logObjectPrefix: "audit-logs" }
+    - parent: example-prod
+      object:
+        kind: "storage#bucket"
+        selfLink: "https://www.googleapis.com/storage/v1/b/usage-logs"
+        id: "usage-logs"
+        name: "usage-logs"
+        projectNumber: "100000000001"
+        metageneration: "3"
+        location: "EU"
+        locationType: "multi-region"
+        storageClass: "STANDARD"
+        etag: "CAM="
+        timeCreated: "2025-11-03T09:12:44.120Z"
+        updated: "2025-12-01T10:00:00.000Z"
+        owner: { entity: "project-owners-100000000001" }
+        iamConfiguration: { publicAccessPrevention: "enforced", uniformBucketLevelAccess: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" }, bucketPolicyOnly: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" } }
+        softDeletePolicy: { retentionDurationSeconds: "604800", effectiveTime: "2025-11-03T09:12:44.120Z" }
+        rpo: "DEFAULT"
+    - parent: example-shared
+      object:
+        kind: "storage#bucket"
+        selfLink: "https://www.googleapis.com/storage/v1/b/partner-exchange"
+        id: "partner-exchange"
+        name: "partner-exchange"
+        projectNumber: "100000000002"
+        metageneration: "3"
+        location: "EU"
+        locationType: "multi-region"
+        storageClass: "STANDARD"
+        etag: "CAM="
+        timeCreated: "2025-11-03T09:12:44.120Z"
+        updated: "2025-12-01T10:00:00.000Z"
+        owner: { entity: "project-owners-100000000002" }
+        iamConfiguration: { publicAccessPrevention: "enforced", uniformBucketLevelAccess: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" }, bucketPolicyOnly: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" } }
+        softDeletePolicy: { retentionDurationSeconds: "604800", effectiveTime: "2025-11-03T09:12:44.120Z" }
+        rpo: "DEFAULT"
+        billing: { requesterPays: true }
+    - parent: example-prod
+      repeat: 1
+      object:
+        kind: "storage#bucket"
+        selfLink: "https://www.googleapis.com/storage/v1/b/team-files-{{n}}"
+        id: "team-files-{{n}}"
+        name: "team-files-{{n}}"
+        projectNumber: "100000000001"
+        metageneration: "3"
+        location: "EU"
+        locationType: "multi-region"
+        storageClass: "STANDARD"
+        etag: "CAM="
+        timeCreated: "2025-11-03T09:12:44.120Z"
+        updated: "2025-12-01T10:00:00.000Z"
+        owner: { entity: "project-owners-100000000001" }
+        iamConfiguration: { publicAccessPrevention: "enforced", uniformBucketLevelAccess: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" }, bucketPolicyOnly: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" } }
+        softDeletePolicy: { retentionDurationSeconds: "604800", effectiveTime: "2025-11-03T09:12:44.120Z" }
+        rpo: "DEFAULT"
+  policy:
+    - repeat: 1
+      object:
+        kind: "storage#policy"
+        resourceId: "projects/_/buckets/team-files-{{n}}"
+        version: 1
+        etag: "CAM="
+        bindings:
+          - {"role": "roles/storage.legacyBucketOwner", "members": ["projectEditor:example-prod", "projectOwner:example-prod"]}
+          - {"role": "roles/storage.objectViewer", "members": ["group:readers@example.com"]}
+    - object:
+        kind: "storage#policy"
+        resourceId: "projects/_/buckets/app-data"
+        version: 1
+        etag: "CAM="
+        bindings:
+          - {"role": "roles/storage.legacyBucketOwner", "members": ["projectEditor:example-prod", "projectOwner:example-prod"]}
+          - {"role": "roles/storage.objectViewer", "members": ["group:readers@example.com"]}
+    - object:
+        kind: "storage#policy"
+        resourceId: "projects/_/buckets/audit-logs"
+        version: 3
+        etag: "CAM="
+        bindings:
+          - {"role": "roles/storage.legacyBucketOwner", "members": ["projectEditor:example-prod", "projectOwner:example-prod"]}
+          - {"role": "roles/storage.objectViewer", "members": ["group:readers@example.com"]}
+          - {"role": "roles/storage.objectViewer", "members": ["user:auditor@example.com"], "condition": {"title": "until the audit ends", "expression": "request.time < timestamp('2026-07-01T00:00:00Z')"}}
+    - object:
+        kind: "storage#policy"
+        resourceId: "projects/_/buckets/usage-logs"
+        version: 1
+        etag: "CAM="
+        bindings:
+          - {"role": "roles/storage.legacyBucketOwner", "members": ["projectEditor:example-prod", "projectOwner:example-prod"]}
+          - {"role": "roles/storage.objectViewer", "members": ["group:readers@example.com"]}
+    - object:
+        kind: "storage#policy"
+        resourceId: "projects/_/buckets/partner-exchange"
+        version: 1
+        etag: "CAM="
+        bindings:
+          - {"role": "roles/storage.legacyBucketOwner", "members": ["projectEditor:example-shared", "projectOwner:example-shared"]}
+          - {"role": "roles/storage.objectViewer", "members": ["group:readers@example.com"]}

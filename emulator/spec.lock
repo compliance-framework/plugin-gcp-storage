@@ -1,0 +1,30 @@
+# Written by harness spec pin. Do not edit.
+apiVersion: harness.ccf.dev/v1alpha1
+kind: SpecLock
+specs:
+  - id: rest
+    format: openapi
+    version: v1
+    source:
+      url: https://raw.githubusercontent.com/APIs-guru/openapi-directory/f29c692c20956b05daf223ad8f641e9a9bd6dfb4/APIs/googleapis.com/storage/v1/openapi.yaml
+      upstream: https://raw.githubusercontent.com/APIs-guru/openapi-directory/HEAD/APIs/googleapis.com/storage/v1/openapi.yaml
+      revision: f29c692c20956b05daf223ad8f641e9a9bd6dfb4
+      sha256: ef24ef427489aef09bfd7f7abb2c6d9aa3a7267ad82fef1dea37afe8cda7e985
+      bytes: 244737
+    licence:
+      spdx: CC-BY-3.0
+      source: ""
+      attribution: 'A part of https://raw.githubusercontent.com/APIs-guru/openapi-directory/f29c692c20956b05daf223ad8f641e9a9bd6dfb4/APIs/googleapis.com/storage/v1/openapi.yaml, version v1, under CC-BY-3.0, whose text is in spec/rest.licence.txt. It was changed: only what the emulator needs was taken.'
+      text:
+        url: https://raw.githubusercontent.com/spdx/license-list-data/67703f3a37fea2bb626dd88c4ac8adb7f8113209/text/CC-BY-3.0.txt
+        path: spec/rest.licence.txt
+        sha256: e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76
+    vendored: true
+    subset:
+      path: spec/rest.json
+      sha256: 948c4bf4eaefd742aff57949adb302214625f08667691d49664f869733a36769
+    index:
+      path: spec/rest.index.json
+      sha256: 86a0b1e45cd20af763c64e21d3e157cb464759f5d5f3ac70f3da43bb4cc75bd4
+    transforms: []
+    uncheckedPatterns: []

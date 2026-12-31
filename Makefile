@@ -35,3 +35,15 @@ build: clean ## Build the plugin package
 
 run: build ## Execute the Concom agent with the built plugin
 	@../agent/dist/./concom agent --config ./.config/config.yaml
+
+.PHONY: emulator-run
+emulator-run: ## Start the emulator
+	go -C emulator run ./cmd
+
+.PHONY: emulator-conformance
+emulator-conformance: ## Check the emulator against the vendor's specifications
+	go -C emulator tool harness conformance run --dir .
+
+.PHONY: integration-test
+integration-test: ## Test the plugin against the emulator
+	go -C integration test -count=1 ./...

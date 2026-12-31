@@ -1,0 +1,21 @@
+apiVersion: harness.ccf.dev/v1alpha1
+kind: ConformanceCases
+operations:
+  storage.buckets.list:
+    params: { project: example-prod, projection: full }
+    expect: { resource: bucket, parent: example-prod, fields: { kind: "storage#buckets" } }
+    answers:
+      400: { maxResults: 0 }
+    paginate: { pageSize: 2, repeat: 5, resource: bucket }
+    unchecked:
+      userProject: It says who pays for the call, and changes nothing in the answer
+  storage.buckets.getIamPolicy:
+    params: { bucket: audit-logs, optionsRequestedPolicyVersion: 3 }
+    notFound: { bucket: no-such-bucket }
+    expect: { resource: policy, key: projects/_/buckets/audit-logs }
+    answers:
+      400:
+        - { optionsRequestedPolicyVersion: 1 } # the policy has a condition
+        - { bucket: partner-exchange }         # Requester Pays, and nobody to bill
+    unchecked:
+      userProject: Without it a Requester Pays bucket is refused, as answers shows. Which project it names changes nothing in the answer

@@ -1,0 +1,35 @@
+apiVersion: harness.ccf.dev/v1alpha1
+kind: Scenario
+metadata: { name: many, description: "A project has more buckets than fit on one page, which has 200" }
+extends: baseline
+state:
+  bucket:
+    - parent: example-prod
+      repeat: 205
+      object:
+        kind: "storage#bucket"
+        selfLink: "https://www.googleapis.com/storage/v1/b/batch-{{n}}"
+        id: "batch-{{n}}"
+        name: "batch-{{n}}"
+        projectNumber: "100000000001"
+        metageneration: "3"
+        location: "EU"
+        locationType: "multi-region"
+        storageClass: "STANDARD"
+        etag: "CAM="
+        timeCreated: "2025-11-03T09:12:44.120Z"
+        updated: "2025-12-01T10:00:00.000Z"
+        owner: { entity: "project-owners-100000000001" }
+        iamConfiguration: { publicAccessPrevention: "enforced", uniformBucketLevelAccess: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" }, bucketPolicyOnly: { enabled: true, lockedTime: "2026-02-01T09:12:44.120Z" } }
+        softDeletePolicy: { retentionDurationSeconds: "604800", effectiveTime: "2025-11-03T09:12:44.120Z" }
+        rpo: "DEFAULT"
+  policy:
+    - repeat: 205
+      object:
+        kind: "storage#policy"
+        resourceId: "projects/_/buckets/batch-{{n}}"
+        version: 1
+        etag: "CAM="
+        bindings:
+          - {"role": "roles/storage.legacyBucketOwner", "members": ["projectEditor:example-prod", "projectOwner:example-prod"]}
+          - {"role": "roles/storage.objectViewer", "members": ["group:readers@example.com"]}
