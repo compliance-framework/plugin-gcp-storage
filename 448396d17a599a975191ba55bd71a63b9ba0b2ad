@@ -1,0 +1,2 @@
+lisa-selfreview:
+Reviewed against the ccf-review rules: nothing to fix. The replace in integration/go.mod is meant, see the PR body.
